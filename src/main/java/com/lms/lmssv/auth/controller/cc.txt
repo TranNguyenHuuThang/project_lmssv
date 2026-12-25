@@ -1,6 +1,1 @@
-<<<<<<< HEAD
-hello cai dell gì
-=======
-hello con c
-ccccccccccccccccccc
->>>>>>> 614535d48bac9d60a31a49da022c1dfa7fc0f047
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
