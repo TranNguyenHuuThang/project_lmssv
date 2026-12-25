@@ -5,23 +5,23 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record SignupRequest(
-        @NotBlank(message = "Họ tên không được để trống")
-        @Size(max = 150)
+        @NotBlank(message = "FULL_NAME_REQUIRED")
+        @Size(max = 150, message = "FULL_NAME_INVALID")
         String fullName,
 
-        @NotBlank(message = "Email không được để trống")
-        @Email(message = "Email không hợp lệ")
-        @Size(max = 150)
+        @NotBlank(message = "EMAIL_REQUIRED")
+        @Email(message = "EMAIL_INVALID")
+        @Size(max = 150, message = "EMAIL_TOO_LONG")
         String email,
 
-        @NotBlank(message = "Mật khẩu không được để trống")
-        @Size(min = 8, max = 72, message = "Mật khẩu phải từ 8 đến 72 ký tự")
+        @NotBlank(message = "PASSWORD_REQUIRED")
+        @Size(min = 8, max = 72, message = "PASSWORD_INVALID")
         String password,
 
-        @Size(max = 20)
+        @Size(max = 20, message = "PHONE_INVALID")
         String phone,
 
-        @Size(max = 50)
+        @Size(max = 50, message = "USER_CODE_INVALID")
         String code
 ) {
 }

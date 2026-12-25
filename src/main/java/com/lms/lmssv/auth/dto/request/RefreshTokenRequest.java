@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 
 public record RefreshTokenRequest(
         @JsonProperty("refresh_token")
-        @NotBlank(message = "refresh_token không được để trống")
+        @NotBlank(message = "REFRESH_TOKEN_REQUIRED")
         String refreshToken
 ) {
 }

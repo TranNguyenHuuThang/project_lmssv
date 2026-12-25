@@ -6,11 +6,9 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.lms.lmssv.auth.dto.request.LoginRequest;
 import com.lms.lmssv.auth.dto.request.LogoutRequest;
@@ -19,6 +17,8 @@ import com.lms.lmssv.auth.dto.request.SignupRequest;
 import com.lms.lmssv.auth.dto.response.AuthResponse;
 import com.lms.lmssv.auth.entity.RefreshToken;
 import com.lms.lmssv.auth.repository.RefreshTokenRepository;
+import com.lms.lmssv.common.exception.AppException;
+import com.lms.lmssv.common.exception.ErrorCode;
 import com.lms.lmssv.common.security.JwtService;
 import com.lms.lmssv.common.security.TokenHashUtil;
 import com.lms.lmssv.user.entity.Permission;
@@ -47,20 +47,19 @@ public class AuthService {
     public AuthResponse signup(SignupRequest request) {
         String email = normalizeEmail(request.email());
         if (userRepository.existsByEmail(email)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email đã được sử dụng");
+            throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
 
         String code = (request.code() != null && !request.code().isBlank())
                 ? request.code().trim()
                 : null;
         if (code != null && userRepository.existsByCode(code)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Mã người dùng đã tồn tại");
+            throw new AppException(ErrorCode.USER_CODE_ALREADY_EXISTS);
         }
 
         // Luôn gán role STUDENT khi tự đăng ký
         Role studentRole = roleRepository.findByNameWithPermissions(DEFAULT_ROLE)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.INTERNAL_SERVER_ERROR, "Không tìm thấy vai trò mặc định STUDENT"));
+                .orElseThrow(() -> new AppException(ErrorCode.DEFAULT_ROLE_NOT_FOUND));
 
         User user = new User();
         user.setCode(code);
@@ -81,47 +80,45 @@ public class AuthService {
         String email = normalizeEmail(request.email());
 
         User user = userRepository.findByEmailWithRoleAndPermissions(email)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED, "Email hoặc mật khẩu không chính xác"));
+                .orElseThrow(() -> new AppException(ErrorCode.INVALID_CREDENTIALS));
 
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email hoặc mật khẩu không chính xác");
+            throw new AppException(ErrorCode.INVALID_CREDENTIALS);
         }
 
         if (!ACTIVE_STATUS.equals(user.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản đang bị khóa hoặc chưa kích hoạt");
+            throw new AppException(ErrorCode.ACCOUNT_INACTIVE);
         }
 
         return issueTokenPair(user);
     }
 
-    @Transactional(noRollbackFor = ResponseStatusException.class)
+    @Transactional(noRollbackFor = AppException.class)
     public AuthResponse refresh(RefreshTokenRequest request) {
         String tokenHash = TokenHashUtil.sha256(request.refreshToken());
 
         RefreshToken storedToken = refreshTokenRepository.findByTokenHash(tokenHash)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token không hợp lệ"));
+                .orElseThrow(() -> new AppException(ErrorCode.INVALID_REFRESH_TOKEN));
 
         // Phát hiện tái sử dụng token cũ -> thu hồi toàn bộ phiên của user đó
         if (storedToken.isRevoked()) {
             refreshTokenRepository.revokeAllActiveByUserId(storedToken.getUser().getId());
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại");
+            throw new AppException(ErrorCode.REFRESH_TOKEN_REUSED);
         }
 
         if (storedToken.getExpiresAt().isBefore(Instant.now())) {
             storedToken.setRevoked(true);
             refreshTokenRepository.save(storedToken);
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token đã hết hạn");
+            throw new AppException(ErrorCode.REFRESH_TOKEN_EXPIRED);
         }
 
         User user = userRepository.findByIdWithRoleAndPermissions(storedToken.getUser().getId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Người dùng không tồn tại"));
+                .orElseThrow(() -> new AppException(ErrorCode.INVALID_REFRESH_TOKEN, "Người dùng không tồn tại"));
 
         if (!ACTIVE_STATUS.equals(user.getStatus())) {
             storedToken.setRevoked(true);
             refreshTokenRepository.save(storedToken);
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản đang bị khóa hoặc chưa kích hoạt");
+            throw new AppException(ErrorCode.ACCOUNT_INACTIVE);
         }
 
         storedToken.setRevoked(true);
