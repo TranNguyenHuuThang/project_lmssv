@@ -2,6 +2,7 @@ package com.lms.lmssv.common.security;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -20,6 +21,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 import com.lms.lmssv.common.exception.ErrorCode;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 @Configuration
@@ -41,9 +43,9 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) ->
-                                writeErrorResponse(response, ErrorCode.UNAUTHORIZED))
+                                writeErrorResponse(request, response, ErrorCode.UNAUTHORIZED))
                         .accessDeniedHandler((request, response, accessDeniedException) ->
-                                writeErrorResponse(response, ErrorCode.ACCESS_DENIED))
+                                writeErrorResponse(request, response, ErrorCode.FORBIDDEN))
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
@@ -68,6 +70,7 @@ public class SecurityConfig {
     }
 
     private void writeErrorResponse(
+            HttpServletRequest request,
             HttpServletResponse response,
             ErrorCode errorCode
     ) throws IOException {
@@ -76,9 +79,12 @@ public class SecurityConfig {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 
         String json = String.format(
-                "{\"code\":\"%s\",\"message\":\"%s\"}",
-                escapeJson(errorCode.getCode()),
-                escapeJson(errorCode.getMessage())
+                "{\"code\":\"%s\",\"status\":%d,\"message\":\"%s\",\"timestamp\":\"%s\",\"path\":\"%s\"}",
+                errorCode.name(),
+                errorCode.getHttpStatus().value(),
+                escapeJson(errorCode.getMessage()),
+                Instant.now(),
+                escapeJson(request.getRequestURI())
         );
         response.getWriter().write(json);
     }
